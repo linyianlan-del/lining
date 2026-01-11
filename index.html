@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>辅导员智能助手</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            width: 100%;
+            max-width: 500px;
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .header h1 { font-size: 18px; }
+        .user-info { font-size: 13px; display: flex; align-items: center; gap: 10px; }
+        .logout-btn { background: rgba(255,255,255,0.2); border: none; color: white; padding: 4px 10px; border-radius: 12px; cursor: pointer; font-size: 12px; }
+        .content { flex: 1; display: flex; overflow: hidden; }
+
+        /* 左侧会话列表 */
+        .sidebar {
+            width: 180px;
+            background: #f8f9fa;
+            border-right: 1px solid #eee;
+            overflow-y: auto;
+            display: none;
+        }
+        .sidebar.show { display: block; }
+        .conv-item {
+            padding: 12px 16px;
+            cursor: pointer;
+            border-bottom: 1px solid #eee;
+            transition: background 0.2s;
+        }
+        .conv-item:hover { background: #e9ecef; }
+        .conv-item.active { background: #e0dbfa; border-left: 3px solid #667eea; }
+        .conv-title { font-size: 13px; color: #333; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .conv-time { font-size: 11px; color: #999; }
+        .status-badge { font-size: 10px; padding: 2px 6px; border-radius: 8px; margin-top: 4px; display: inline-block; }
+        .status-pending { background: #fef3c7; color: #d97706; }
+        .status-approved { background: #d1fae5; color: #059669; }
+        .status-urgent { background: #fee2e2; color: #dc2626; }
+        .status-closed { background: #e5e7eb; color: #6b7280; }
+
+        /* 右侧聊天区 */
+        .chat-main { flex: 1; display: flex; flex-direction: column; }
+        .chat-main.show { display: flex; }
+        .chat-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            background: #f5f5f5;
+            min-height: 350px;
+            max-height: 450px;
+        }
+        .message { margin-bottom: 16px; animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .message.user { text-align: right; }
+        .message .bubble {
+            display: inline-block;
+            padding: 12px 16px;
+            border-radius: 16px;
+            max-width: 85%;
+            word-wrap: break-word;
+        }
+        .message.user .bubble {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+        .message.bot .bubble, .message.counselor .bubble {
+            background: white;
+            color: #333;
+            border-bottom-left-radius: 4px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .message.counselor .bubble { border-left: 3px solid #10b981; }
+        .message.urgent .bubble { background: #fee2e2; color: #dc2626; border: 1px solid #fecaca; }
+        .msg-time { font-size: 10px; color: #bbb; margin-top: 4px; }
+        .message.user .msg-time { text-align: right; }
+
+        .input-area {
+            padding: 16px;
+            background: white;
+            border-top: 1px solid #eee;
+        }
+        .input-row { display: flex; gap: 10px; }
+        .input-area input {
+            flex: 1;
+            padding: 12px 16px;
+            border: 1px solid #ddd;
+            border-radius: 24px;
+            font-size: 14px;
+            outline: none;
+        }
+        .input-area input:focus { border-color: #667eea; }
+        .input-area button {
+            padding: 12px 24px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 24px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .typing { padding: 8px 16px; color: #999; font-size: 13px; display: none; }
+
+        /* 登录/注册页面 */
+        .auth-page {
+            padding: 40px 30px;
+            text-align: center;
+        }
+        .auth-page h2 { margin-bottom: 8px; color: #333; }
+        .auth-page p { margin-bottom: 30px; color: #999; font-size: 14px; }
+        .auth-form { text-align: left; }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; margin-bottom: 6px; font-size: 13px; color: #666; }
+        .form-group input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        .form-group input:focus { outline: none; border-color: #667eea; }
+        .auth-btn {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            cursor: pointer;
+            margin-bottom: 12px;
+        }
+        .auth-btn:hover { opacity: 0.9; }
+        .auth-switch { font-size: 13px; color: #666; text-align: center; }
+        .auth-switch a { color: #667eea; text-decoration: none; }
+        .error-msg { color: #dc2626; font-size: 13px; margin-bottom: 16px; text-align: center; display: none; }
+
+        .welcome {
+            text-align: center;
+            padding: 40px 20px;
+            color: #999;
+        }
+        .welcome h2 { margin-bottom: 10px; color: #666; }
+
+        .no-sidebar .sidebar { display: none; }
+    </style>
+</head>
+<body>
+    <div class="container" id="container">
+        <div class="header">
+            <h1>🎓 辅导员智能助手</h1>
+            <div class="user-info" id="userInfo" style="display:none">
+                <span id="userNickname"></span>
+                <button class="logout-btn" onclick="logout()">退出</button>
+            </div>
+        </div>
+
+        <!-- 登录/注册页 -->
+        <div id="authPage" class="auth-page">
+            <h2 id="authTitle">登录</h2>
+            <p id="authDesc">使用你的学号登录</p>
+            <div class="error-msg" id="errorMsg"></div>
+            <div class="auth-form">
+                <div class="form-group" id="nicknameGroup" style="display:none">
+                    <label>昵称</label>
+                    <input type="text" id="nickname" placeholder="给自己起个名字">
+                </div>
+                <div class="form-group">
+                    <label>学号</label>
+                    <input type="text" id="userId" placeholder="请输入学号">
+                </div>
+                <div class="form-group">
+                    <label>密码</label>
+                    <input type="password" id="password" placeholder="请输入密码">
+                </div>
+                <button class="auth-btn" onclick="handleAuth()" id="authBtn">登录</button>
+                <div class="auth-switch">
+                    <span id="switchText">还没有账号？</span>
+                    <a href="#" onclick="switchAuthMode(); return false;" id="switchLink">立即注册</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- 主界面 -->
+        <div class="content" id="mainContent" style="display:none">
+            <div class="sidebar" id="sidebar"></div>
+            <div class="chat-main" id="chatMain">
+                <div class="chat-area" id="chatArea">
+                    <div class="welcome">
+                        <h2>你好！我是辅导员智能助手</h2>
+                        <p>我可以回答关于学校事务的问题</p>
+                    </div>
+                </div>
+                <div class="typing" id="typing">正在思考...</div>
+                <div class="input-area">
+                    <div class="input-row">
+                        <input type="text" id="questionInput" placeholder="输入你的问题..." onkeypress="if(event.key==='Enter')sendQuestion()">
+                        <button onclick="sendQuestion()">发送</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentUser = null;
+        let currentConvId = null;
+        let conversationList = [];
+        let pollingTimer = null;
+        let isLoginMode = true;
+
+        // 初始化
+        window.onload = function() {
+            const savedUser = localStorage.getItem('counselor_user');
+            if (savedUser) {
+                currentUser = JSON.parse(savedUser);
+                showMainInterface();
+            }
+        };
+
+        function switchAuthMode() {
+            isLoginMode = !isLoginMode;
+            document.getElementById('authTitle').textContent = isLoginMode ? '登录' : '注册';
+            document.getElementById('authDesc').textContent = isLoginMode ? '使用你的学号登录' : '创建新账号';
+            document.getElementById('nicknameGroup').style.display = isLoginMode ? 'none' : 'block';
+            document.getElementById('authBtn').textContent = isLoginMode ? '登录' : '注册';
+            document.getElementById('switchText').textContent = isLoginMode ? '还没有账号？' : '已有账号？';
+            document.getElementById('switchLink').textContent = isLoginMode ? '立即注册' : '立即登录';
+            document.getElementById('errorMsg').style.display = 'none';
+        }
+
+        function showError(msg) {
+            const el = document.getElementById('errorMsg');
+            el.textContent = msg;
+            el.style.display = 'block';
+        }
+
+        async function handleAuth() {
+            const userId = document.getElementById('userId').value.trim();
+            const password = document.getElementById('password').value;
+            const nickname = document.getElementById('nickname').value.trim();
+
+            if (!userId || !password) {
+                showError('请填写完整信息');
+                return;
+            }
+
+            const endpoint = isLoginMode ? '/api/user/login' : '/api/user/register';
+            const body = isLoginMode
+                ? { id: userId, password }
+                : { id: userId, password, nickname: nickname || userId };
+
+            try {
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                const data = await res.json();
+
+                if (!res.ok) {
+                    showError(data.error || '操作失败');
+                    return;
+                }
+
+                currentUser = { id: data.user_id, nickname: data.nickname || userId };
+                localStorage.setItem('counselor_user', JSON.stringify(currentUser));
+                showMainInterface();
+            } catch (e) {
+                showError('网络错误，请稍后重试');
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('counselor_user');
+            currentUser = null;
+            location.reload();
+        }
+
+        function showMainInterface() {
+            document.getElementById('authPage').style.display = 'none';
+            document.getElementById('mainContent').style.display = 'flex';
+            document.getElementById('userInfo').style.display = 'flex';
+            document.getElementById('userNickname').textContent = currentUser.nickname;
+            loadConversations();
+        }
+
+        // 会话相关功能
+        async function loadConversations() {
+            try {
+                const res = await fetch('/api/conversations?status=all');
+                conversationList = await res.json();
+                renderConversationList();
+            } catch (e) {
+                console.error('加载会话列表失败', e);
+            }
+        }
+
+        function renderConversationList() {
+            const sidebar = document.getElementById('sidebar');
+            if (conversationList.length === 0) {
+                sidebar.innerHTML = '<div style="padding:20px;color:#999;font-size:13px;text-align:center">暂无对话</div>';
+                return;
+            }
+            sidebar.innerHTML = conversationList.map(c => `
+                <div class="conv-item ${c.id === currentConvId ? 'active' : ''}" onclick="selectConversation(${c.id})">
+                    <div class="conv-title">${escapeHtml(c.title)}</div>
+                    <div class="conv-time">${formatTime(c.last_message_at)}</div>
+                    <span class="status-badge status-${c.status}">${getStatusText(c.status)}</span>
+                </div>
+            `).join('');
+        }
+
+        function getStatusText(status) {
+            const map = { pending: '待回复', approved: '已回复', urgent: '紧急', closed: '已结束' };
+            return map[status] || status;
+        }
+
+        function formatTime(timeStr) {
+            if (!timeStr) return '';
+            const d = new Date(timeStr.replace(' ', 'T'));
+            return `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        async function selectConversation(convId) {
+            currentConvId = convId;
+            document.getElementById('sidebar').classList.add('show');
+            document.getElementById('chatMain').classList.add('show');
+            renderConversationList();
+
+            try {
+                const res = await fetch(`/api/conversations/${convId}`);
+                const data = await res.json();
+                renderMessages(data.messages);
+
+                if (pollingTimer) clearInterval(pollingTimer);
+                if (data.conversation.status !== 'closed') {
+                    pollingTimer = setInterval(checkForNewMessages, 3000);
+                }
+            } catch (e) {
+                console.error('加载会话失败', e);
+            }
+        }
+
+        function renderMessages(messages) {
+            const chatArea = document.getElementById('chatArea');
+            chatArea.innerHTML = messages.map(m => `
+                <div class="message ${m.role} ${m.role === 'counselor' ? 'approved' : ''}">
+                    <div class="bubble">${escapeHtml(m.content)}</div>
+                    <div class="msg-time">${m.created_at.slice(11, 16)}</div>
+                </div>
+            `).join('');
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        async function sendQuestion() {
+            const question = document.getElementById('questionInput').value.trim();
+            if (!question) return;
+            document.getElementById('questionInput').value = '';
+
+            if (currentConvId) {
+                await addMessageToConversation(question);
+            } else {
+                await createNewConversation(question);
+            }
+        }
+
+        async function createNewConversation(question) {
+            showTyping();
+
+            try {
+                const res = await fetch('/api/conversations', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: currentUser.id, question })
+                });
+                const data = await res.json();
+                hideTyping();
+
+                if (data.error) {
+                    alert(data.error);
+                    return;
+                }
+
+                await loadConversations();
+                selectConversation(data.id);
+
+                if (data.is_urgent) {
+                    addMessageToChat('bot', '您好，我已将您的情况转达给辅导员老师，请保持手机畅通，老师会尽快与您联系。');
+                } else if (data.status === 'pending') {
+                    addMessageToChat('bot', '您的问题已转达给辅导员老师，请耐心等待回复。');
+                }
+            } catch (e) {
+                hideTyping();
+                alert('网络错误，请稍后重试');
+            }
+        }
+
+        async function addMessageToConversation(question) {
+            const now = new Date().toLocaleString('zh-CN', {hour12: false}).slice(0, 16);
+            addMessageToChat('student', question, now);
+            showTyping();
+
+            try {
+                const res = await fetch(`/api/conversations/${currentConvId}/messages`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_id: currentUser.id, question })
+                });
+                hideTyping();
+
+                if (res.ok) {
+                    selectConversation(currentConvId);
+                }
+            } catch (e) {
+                hideTyping();
+                alert('网络错误，请稍后重试');
+            }
+        }
+
+        function addMessageToChat(role, content, time = null) {
+            const chatArea = document.getElementById('chatArea');
+            const now = time || new Date().toLocaleString('zh-CN', {hour12: false}).slice(0, 16);
+            const div = document.createElement('div');
+            div.className = `message ${role}`;
+            div.innerHTML = `<div class="bubble">${escapeHtml(content)}</div><div class="msg-time">${now.slice(11, 16)}</div>`;
+            chatArea.appendChild(div);
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        function showTyping() {
+            document.getElementById('typing').style.display = 'block';
+            document.getElementById('chatArea').scrollTop = document.getElementById('chatArea').scrollHeight;
+        }
+
+        function hideTyping() {
+            document.getElementById('typing').style.display = 'none';
+        }
+
+        async function checkForNewMessages() {
+            if (!currentConvId) return;
+
+            try {
+                const res = await fetch(`/api/conversations/${currentConvId}`);
+                const data = await res.json();
+
+                const currentCount = document.querySelectorAll('.message').length;
+                if (data.messages.length > currentCount) {
+                    renderMessages(data.messages);
+                }
+
+                if (data.conversation.status === 'closed') {
+                    clearInterval(pollingTimer);
+                }
+            } catch (e) {
+                // 忽略轮询错误
+            }
+        }
+    </script>
+</body>
+</html>
